@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Mengambil status parkir dari server. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Petugas gerbang memindai QR tiket pengunjung. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="Parkiran"
         android:name="${applicationName}"

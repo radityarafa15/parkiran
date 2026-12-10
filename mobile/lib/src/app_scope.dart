@@ -4,12 +4,16 @@ import 'api.dart';
 import 'models.dart';
 import 'realtime.dart';
 import 'reservation_codes.dart';
+import 'staff/staff_api.dart';
 
 /// Menyediakan API dan satu koneksi realtime bersama untuk semua layar.
 class AppScope extends StatefulWidget {
-  const AppScope({super.key, required this.api, required this.child});
+  const AppScope({super.key, required this.api, required this.child, this.tokenStore});
 
   final ParkirApi api;
+
+  /// Penyimpanan token staf; bawaannya penyimpanan terenkripsi di HP.
+  final TokenStore? tokenStore;
   final Widget child;
 
   static AppScopeState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_AppScopeData>()!.state;
@@ -23,6 +27,8 @@ class AppScopeState extends State<AppScope> {
   Future<FloorPlan>? _floorPlan;
 
   final reservationCodes = ReservationCodes();
+
+  late final StaffApi staff = StaffApi(widget.api, widget.tokenStore ?? SecureTokenStore());
 
   ParkirApi get api => widget.api;
 

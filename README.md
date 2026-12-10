@@ -1,10 +1,10 @@
 # Parkiran
 
-Aplikasi untuk melihat lantai dan slot parkir mall yang masih kosong, untuk web dan mobile. Status slot berasal dari sensor ultrasonik di atas tiap slot. Data awal: 3 lantai, 24.000 slot mobil (8.000 per lantai), dibagi ke zona berisi 60 slot (satu blok denah).
+Aplikasi HP untuk melihat lantai dan slot parkir mall yang masih kosong, reservasi slot, dan (untuk staf) memindai QR di gerbang serta menangani laporan. Pengunjung dan staf memakai aplikasi Flutter; web hanya untuk dashboard admin. Status slot berasal dari sensor ultrasonik di atas tiap slot. Data awal: 3 lantai, 24.000 slot mobil (8.000 per lantai), dibagi ke zona berisi 60 slot (satu blok denah).
 
-- Backend + web: Laravel (folder ini)
+- Backend (API) + dashboard admin web: Laravel (folder ini)
 - Realtime: Laravel Reverb (WebSocket, protokol Pusher)
-- Mobile: Flutter, di folder [`mobile/`](mobile/README.md)
+- Aplikasi HP pengunjung dan staf: Flutter, di folder [`mobile/`](mobile/README.md)
 
 ## Cara kerja
 
@@ -27,8 +27,8 @@ composer dev     # web + Reverb (realtime) + scheduler + simulator sensor
 
 Lalu buka:
 
-- http://localhost:8000: halaman pengunjung (daftar lantai, lalu slot per lantai)
-- http://localhost:8000/admin: dashboard sensor offline
+- http://localhost:8000/admin: dashboard admin (sensor offline, laporan pendapatan). Alamat `/` diarahkan ke sini.
+- Aplikasi pengunjung dan staf: jalankan aplikasi Flutter di [`mobile/`](mobile/README.md).
 
 Hentikan dengan Ctrl+C. Tanpa Node.js, jalankan empat proses ini di terminal terpisah:
 
@@ -59,23 +59,23 @@ Aturan tambahan:
 - **1 orang 1 mobil.** Satu plat nomor hanya boleh punya satu reservasi aktif (belum dibayar, menunggu masuk, atau sedang parkir). Penulisan plat diseragamkan, jadi `b1234xyz` dan `B 1234 XYZ` dianggap sama. Reservasi kedua ditolak (API: 409). Browser yang membuat reservasi pertama diarahkan ke tiketnya; kode dan QR tidak pernah ditunjukkan ke orang lain yang mengetik plat yang sama.
 - **Batal dan refund.** Reservasi bisa dibatalkan sebelum masuk gerbang; slotnya langsung dilepas. Batal dalam `PARKIR_RESERVATION_REFUND_MINUTES` (default 5 menit) setelah bayar = biaya admin dikembalikan penuh. Lewat dari itu tidak dikembalikan. Refund masih simulasi, sama seperti pembayarannya, dan laporan pendapatan sudah dikurangi refund.
 - **QR sekali masuk.** Scan kedua di gerbang masuk ditolak dengan pesan "QR sudah dipakai" beserta jam masuk pertama.
-- **Lapor ke security.** Dari halaman tiket (dibayar atau sedang parkir) pengunjung bisa melapor: slot ditempati mobil lain, terhalang barang, atau lainnya. Jika ditempati mobil lain, slot kosong terdekat di lantai yang sama (zona yang sama dulu) langsung ditahan sebagai pengganti dan QR tetap sama.
+- **Lapor ke security.** Dari layar tiket di aplikasi (dibayar atau sedang parkir) pengunjung bisa melapor: slot ditempati mobil lain, terhalang barang, atau lainnya. Jika ditempati mobil lain, slot kosong terdekat di lantai yang sama (zona yang sama dulu) langsung ditahan sebagai pengganti dan QR tetap sama.
 
-Reservasi yang dibuat di satu browser bisa dibuka lagi di `/reservasi`; di aplikasi mobile lewat ikon tiket di daftar lantai. Halaman reservasi menampilkan hitung mundur sampai batas bayar atau batas masuk, lalu lama parkir setelah masuk.
+Reservasi yang dibuat di satu HP bisa dibuka lagi lewat ikon tiket di daftar lantai. Layar reservasi menampilkan hitung mundur sampai batas bayar atau batas masuk, lalu lama parkir setelah masuk.
 
-Di halaman gerbang, tombol **Scan pakai kamera** membaca QR lewat kamera HP atau laptop petugas. Browser hanya mengizinkan kamera di `https://` atau di `localhost`/`127.0.0.1`, jadi untuk HP petugas di jaringan lokal perlu https.
+Petugas gerbang memindai QR dengan kamera HP di aplikasi (menu ⋮ → **Masuk sebagai staf**). Halaman web `/admin/gerbang` tetap ada sebagai cadangan, misalnya untuk scanner USB di pos; di sana kamera browser hanya jalan di `https://` atau `localhost`.
 
 Ringkasan reservasi dan pendapatan biaya admin per hari ada di `/admin/laporan`.
 
 ## Akun staf
 
-Ada tiga peran. Semua masuk lewat `/admin/login` dan langsung diarahkan ke halamannya.
+Ada tiga peran. Petugas gerbang dan security bekerja dari aplikasi HP (menu ⋮ → **Masuk sebagai staf**, pakai email dan kata sandi akunnya). Sesi tersimpan terenkripsi di HP sampai staf menekan Keluar. Admin juga bisa masuk ke web lewat `/admin/login`.
 
-| Peran | Halaman | Buat akun |
+| Peran | Di aplikasi HP | Buat akun |
 | --- | --- | --- |
-| Admin | Semua: status sensor, gerbang, laporan security, laporan pendapatan | `php artisan parkir:make-admin admin@mall.test` |
-| Petugas gerbang | `/admin/gerbang` saja | `php artisan parkir:make-admin gerbang@mall.test --role=petugas --name="Andi"` |
-| Security | `/admin/security`: laporan pengunjung, tombol Tangani dan Tandai selesai | `php artisan parkir:make-admin satpam@mall.test --role=security --name="Budi"` |
+| Admin | Tab Gerbang dan Laporan; di web juga status sensor dan laporan pendapatan | `php artisan parkir:make-admin admin@mall.test` |
+| Petugas gerbang | Pindai QR masuk/keluar: hijau = buka palang, merah = jangan buka | `php artisan parkir:make-admin gerbang@mall.test --role=petugas --name="Andi"` |
+| Security | Laporan pengunjung, tombol Tangani dan Tandai selesai | `php artisan parkir:make-admin satpam@mall.test --role=security --name="Budi"` |
 
 Akun yang dibuat sebelum ada peran otomatis menjadi admin.
 
@@ -105,7 +105,20 @@ Saat QR di-scan di gerbang keluar, biaya parkir dihitung `PARKIR_HOURLY_RATE` (d
 | POST | `/api/reservations/{kode}/pay` | Bayar biaya admin (simulasi) |
 | POST | `/api/reservations/{kode}/cancel` | Batalkan sebelum masuk gerbang; `refund_amount` terisi jika dalam 5 menit setelah bayar |
 | POST | `/api/reservations/{kode}/reports` | Lapor ke security: `type` (`occupied`, `blocked`, `other`) dan `note` opsional. Balasan berisi laporan dan reservasi terbaru (slot bisa sudah pindah ke pengganti) |
+| GET | `/api/reservations/{kode}/qr.svg` | Gambar QR tiket |
 | POST | `/api/sensor-readings` | Untuk gateway sensor, wajib header `X-Sensor-Token` |
+
+API staf (aplikasi HP). Semua kecuali login wajib header `Authorization: Bearer {token}`. Satu akun satu token: masuk di HP baru mengeluarkan HP lama.
+
+| Metode | Alamat | Peran | Keterangan |
+| --- | --- | --- | --- |
+| POST | `/api/staff/login` | semua | `email`, `password`. Balas `token` dan data akun; 422 jika salah. Maksimal 5 kali per menit |
+| GET | `/api/staff/me` | semua | Data akun; 401 jika token tidak berlaku |
+| POST | `/api/staff/logout` | semua | Cabut token |
+| POST | `/api/staff/gate/scan` | admin, petugas | `code`, `direction` (`masuk`/`keluar`). 200 = buka palang, 409 = tolak (pesan di `message`) |
+| GET | `/api/staff/reports` | admin, security | Laporan `open` (baru dulu) dan 20 `done` terakhir, lengkap dengan plat pelapor |
+| POST | `/api/staff/reports/{id}/handle` | admin, security | Tandai sedang ditangani |
+| POST | `/api/staff/reports/{id}/resolve` | admin, security | Tandai selesai |
 
 Contoh kiriman gateway:
 
@@ -130,7 +143,7 @@ Balasan berisi jumlah pembacaan yang diterima (`accepted`), jumlah slot yang ber
 
 ## Belum dikerjakan
 
-- Login pengunjung dengan OTP nomor HP (riwayat dan tiket masih tersimpan per browser/HP).
+- Login pengunjung dengan OTP nomor HP (riwayat dan tiket masih tersimpan per HP).
 
 - Payment gateway sungguhan untuk biaya admin reservasi.
 - Penyesuaian kode slot dan ID sensor dengan instalasi asli di mall (susunan blok sudah mengikuti denah asli).

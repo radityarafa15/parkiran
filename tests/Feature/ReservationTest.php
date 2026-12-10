@@ -15,8 +15,8 @@ class ReservationTest extends TestCase
 
     private function reserve(Slot $slot): Reservation
     {
-        $this->post('/reservasi', ['slot_id' => $slot->id, 'name' => 'Rafa', 'plate_number' => 'b 1234 xyz'])
-            ->assertRedirect();
+        $this->postJson('/api/reservations', ['slot_id' => $slot->id, 'name' => 'Rafa', 'plate_number' => 'b 1234 xyz'])
+            ->assertCreated();
 
         return Reservation::latest('id')->firstOrFail();
     }
@@ -27,22 +27,18 @@ class ReservationTest extends TestCase
         $slot = Slot::factory()->available()->for($floor)->create(['code' => 'P1-A001']);
         Slot::factory()->available()->for($floor)->create();
 
-        $this->get("/reservasi/baru?slot={$slot->id}")->assertOk()->assertSee('Rp10.000');
-
         $reservation = $this->reserve($slot);
 
         $this->assertSame(Reservation::PENDING, $reservation->status);
         $this->assertSame('B 1234 XYZ', $reservation->plate_number);
         $this->assertSame(10000, $reservation->fee);
-        $this->get("/reservasi/{$reservation->code}")->assertOk()->assertSee('Bayar Rp10.000');
+        $this->getJson("/api/reservations/{$reservation->code}")->assertOk()->assertJsonPath('data.status_label', 'Menunggu pembayaran');
 
         $this->getJson("/api/floors/{$floor->id}/slots")->assertJsonFragment(['code' => 'P1-A001', 'status' => 'reserved']);
         $this->getJson('/api/floors')
             ->assertJsonPath('data.0.available', 1)
             ->assertJsonPath('data.0.reserved', 1)
             ->assertJsonPath('data.0.unknown', 0);
-
-        $this->get('/reservasi')->assertSee('P1-A001');
     }
 
     public function test_a_held_or_occupied_slot_cannot_be_reserved(): void
@@ -51,8 +47,8 @@ class ReservationTest extends TestCase
         $occupied = Slot::factory()->occupied()->create();
         $this->reserve($slot);
 
-        $this->post('/reservasi', ['slot_id' => $slot->id, 'name' => 'Lain', 'plate_number' => 'D 1 A'])
-            ->assertSessionHas('error');
+        $this->postJson('/api/reservations', ['slot_id' => $slot->id, 'name' => 'Lain', 'plate_number' => 'D 1 A'])
+            ->assertStatus(409);
         $this->postJson('/api/reservations', ['slot_id' => $occupied->id, 'name' => 'Lain', 'plate_number' => 'D 1 A'])
             ->assertStatus(409);
 
@@ -63,15 +59,15 @@ class ReservationTest extends TestCase
     {
         $reservation = $this->reserve(Slot::factory()->available()->create());
 
-        $this->post("/reservasi/{$reservation->code}/bayar")->assertRedirect("/reservasi/{$reservation->code}");
+        $this->postJson("/api/reservations/{$reservation->code}/pay")->assertOk();
 
         $reservation->refresh();
         $this->assertSame(Reservation::PAID, $reservation->status);
         $this->assertEqualsWithDelta(120, $reservation->paid_at->diffInMinutes($reservation->expires_at), 0.1);
         $this->assertTrue($reservation->slot->reserved_until->eq($reservation->expires_at));
 
-        $this->get("/reservasi/{$reservation->code}")->assertSee('qr.svg')->assertSee('Menunggu masuk gerbang');
-        $this->get("/reservasi/{$reservation->code}/qr.svg")
+        $this->getJson("/api/reservations/{$reservation->code}")->assertJsonPath('data.status_label', 'Menunggu masuk gerbang');
+        $this->get("/api/reservations/{$reservation->code}/qr.svg")
             ->assertOk()
             ->assertHeader('Content-Type', 'image/svg+xml');
     }
@@ -85,7 +81,7 @@ class ReservationTest extends TestCase
         // Sensor tetap melapor kosong.
         $slot->update(['last_seen_at' => now()]);
 
-        $this->post("/reservasi/{$reservation->code}/bayar")->assertSessionHas('error');
+        $this->postJson("/api/reservations/{$reservation->code}/pay")->assertStatus(409);
         $this->artisan('parkir:expire-reservations')->assertSuccessful();
 
         $this->assertSame(Reservation::EXPIRED, $reservation->fresh()->status);
@@ -97,7 +93,7 @@ class ReservationTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $reservation = $this->reserve(Slot::factory()->available()->create());
-        $this->post("/reservasi/{$reservation->code}/bayar");
+        $this->postJson("/api/reservations/{$reservation->code}/pay");
 
         $this->travel(121)->minutes();
 
@@ -112,7 +108,7 @@ class ReservationTest extends TestCase
         $this->freezeSecond();
         $user = User::factory()->create();
         $reservation = $this->reserve(Slot::factory()->available()->create());
-        $this->post("/reservasi/{$reservation->code}/bayar");
+        $this->postJson("/api/reservations/{$reservation->code}/pay");
 
         $this->get('/admin/gerbang')->assertRedirect('/admin/login');
 
@@ -138,7 +134,7 @@ class ReservationTest extends TestCase
         $this->assertSame(Reservation::DONE, $reservation->status);
         $this->assertSame(150, $reservation->parkedMinutes());
         $this->assertSame(15000, $reservation->parking_fee);
-        $this->get("/reservasi/{$reservation->code}")->assertSee('Rp15.000');
+        $this->getJson("/api/reservations/{$reservation->code}")->assertJsonPath('data.parking_fee', 15000);
 
         // Tarif yang berubah belakangan tidak mengubah tagihan yang sudah tercatat.
         config(['parkir.hourly_rate' => 7000]);
@@ -162,7 +158,7 @@ class ReservationTest extends TestCase
         $this->getJson("/api/reservations/{$code}")
             ->assertOk()
             ->assertJsonPath('data.slot.id', $slot->id)
-            ->assertJsonPath('data.qr_svg_url', url("/reservasi/{$code}/qr.svg"));
+            ->assertJsonPath('data.qr_svg_url', url("/api/reservations/{$code}/qr.svg"));
         $this->getJson('/api/reservations/RSVTIDAKADA')->assertNotFound();
     }
 

@@ -54,15 +54,17 @@ void main() {
     client.subscribe('floor.1');
     client.handleMessage(jsonEncode({'event': 'pusher:connection_established', 'data': '{"socket_id":"1.2"}'}));
     client.handleMessage(jsonEncode({'event': 'pusher:ping', 'data': '{}'}));
-    client.handleMessage(jsonEncode({
-      'event': 'slots.changed',
-      'channel': 'floor.1',
-      'data': jsonEncode({
-        'slots': [
-          {'id': 7, 'code': 'P1-A007', 'zone': 'A', 'status': 'occupied'},
-        ],
+    client.handleMessage(
+      jsonEncode({
+        'event': 'slots.changed',
+        'channel': 'floor.1',
+        'data': jsonEncode({
+          'slots': [
+            {'id': 7, 'code': 'P1-A007', 'zone': 'A', 'status': 'occupied'},
+          ],
+        }),
       }),
-    }));
+    );
     await Future<void>.delayed(Duration.zero);
 
     expect(socket.server.where((m) => m['event'] == 'pusher:subscribe').last['data'], {'channel': 'floor.1'});

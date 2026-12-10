@@ -10,6 +10,9 @@ class ParkirApi {
   final String baseUrl;
   final http.Client _client;
 
+  /// Dipakai juga oleh StaffApi supaya satu koneksi HTTP untuk seluruh aplikasi.
+  http.Client get client => _client;
+
   Future<List<FloorSummary>> floors() async {
     final data = await _get('/api/floors') as List<dynamic>;
     return data.map((f) => FloorSummary.fromJson(f as Map<String, dynamic>)).toList();

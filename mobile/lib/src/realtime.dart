@@ -18,7 +18,7 @@ class RealtimeEvent {
 /// cukup untuk menerima pembaruan status parkir. Tersambung ulang otomatis.
 class RealtimeClient {
   RealtimeClient(this.config, {WebSocketChannel Function(Uri uri)? connect})
-      : _connect = connect ?? WebSocketChannel.connect;
+    : _connect = connect ?? WebSocketChannel.connect;
 
   final RealtimeConfig config;
   final WebSocketChannel Function(Uri uri) _connect;
