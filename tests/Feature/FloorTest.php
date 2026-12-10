@@ -66,9 +66,6 @@ class FloorTest extends TestCase
 
         $this->getJson("/api/floors/{$floor->id}")
             ->assertJsonPath('data.zones.*.zone', ['A', 'B', 'Z', 'AA']);
-
-        $html = $this->get("/lantai/{$floor->id}")->getContent();
-        $this->assertTrue(strpos($html, 'id="zona-Z"') < strpos($html, 'id="zona-AA"'));
     }
 
     public function test_floor_plan_api_describes_one_block(): void
@@ -88,13 +85,12 @@ class FloorTest extends TestCase
         $this->getJson('/api/realtime')->assertOk()->assertJsonPath('data.host', 'parkir.test');
     }
 
-    public function test_web_pages_render_floor_then_slots(): void
+    public function test_web_is_for_admins_only(): void
     {
-        $floor = Floor::factory()->create(['name' => 'Lantai P2', 'level' => 2]);
-        Slot::factory()->available()->for($floor)->create(['code' => 'P2-B007', 'zone' => 'B']);
-
-        $this->get('/')->assertOk()->assertSee('Lantai P2')->assertSee(route('floors.show', $floor));
-        $this->get(route('floors.show', $floor))->assertOk()->assertSee('Zona B')->assertSee('B007')->assertSee('s-available');
+        // Pengunjung memakai aplikasi HP; halaman web pengunjung sudah tidak ada.
+        $this->get('/')->assertRedirect('/admin');
+        $this->get('/lantai/1')->assertNotFound();
+        $this->get('/reservasi')->assertNotFound();
     }
 
     public function test_seeder_creates_24000_slots_and_simulator_reports_every_sensor(): void

@@ -7,6 +7,7 @@ import '../models.dart';
 import '../realtime.dart';
 import '../status_colors.dart';
 import 'floor_screen.dart';
+import '../staff/staff_screens.dart';
 import 'my_reservations_screen.dart';
 
 class FloorListScreen extends StatefulWidget {
@@ -71,6 +72,15 @@ class _FloorListScreenState extends State<FloorListScreen> {
             icon: const Icon(Icons.confirmation_number_outlined),
             onPressed: () =>
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyReservationsScreen())),
+          ),
+          PopupMenuButton<void>(
+            tooltip: 'Menu lain',
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StaffEntryScreen())),
+                child: const ListTile(leading: Icon(Icons.badge_outlined), title: Text('Masuk sebagai staf')),
+              ),
+            ],
           ),
         ],
       ),

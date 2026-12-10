@@ -27,22 +27,14 @@ class ReservationRulesTest extends TestCase
 
     public function test_one_plate_can_hold_only_one_active_reservation(): void
     {
-        $this->post('/reservasi', ['slot_id' => Slot::factory()->available()->create()->id, 'name' => 'Rafa', 'plate_number' => 'B 1234 XYZ']);
+        $this->postJson('/api/reservations', ['slot_id' => Slot::factory()->available()->create()->id, 'name' => 'Rafa', 'plate_number' => 'B 1234 XYZ'])->assertCreated();
         $first = Reservation::sole();
         $other = Slot::factory()->available()->create();
 
-        // Ejaan plat berbeda tetap dianggap plat yang sama. Browser yang membuatnya diarahkan ke tiketnya.
-        $this->post('/reservasi', ['slot_id' => $other->id, 'name' => 'Rafa', 'plate_number' => 'b 1234xyz'])
-            ->assertRedirect("/reservasi/{$first->code}")
-            ->assertSessionHas('error', fn ($m) => str_contains($m, 'sudah punya 1 reservasi aktif'));
-
-        // Orang lain yang mengetik plat yang sama tidak mendapat kode atau QR-nya.
-        $this->flushSession();
-        $this->post('/reservasi', ['slot_id' => $other->id, 'name' => 'Iseng', 'plate_number' => 'B 1234 XYZ'])
-            ->assertRedirect(route('floors.show', $other->floor))
-            ->assertSessionHas('error', fn ($m) => ! str_contains($m, $first->code));
-        $this->postJson('/api/reservations', ['slot_id' => $other->id, 'name' => 'Rafa', 'plate_number' => 'B 1234 XYZ'])
+        // Ejaan plat berbeda tetap dianggap plat yang sama, dan kode atau QR-nya tidak pernah ditunjukkan.
+        $this->postJson('/api/reservations', ['slot_id' => $other->id, 'name' => 'Iseng', 'plate_number' => 'b 1234xyz'])
             ->assertStatus(409)
+            ->assertJsonPath('message', fn ($m) => str_contains($m, 'sudah punya 1 reservasi aktif'))
             ->assertJsonMissingPath('active_code')
             ->assertDontSee($first->code);
 
@@ -60,17 +52,17 @@ class ReservationRulesTest extends TestCase
         $reservation = $this->paid();
         $this->travel(3)->minutes();
 
-        $this->get("/reservasi/{$reservation->code}")->assertSee('dikembalikan penuh');
-        $this->post("/reservasi/{$reservation->code}/batal")
-            ->assertRedirect("/reservasi/{$reservation->code}")
-            ->assertSessionHas('status', fn ($m) => str_contains($m, 'Rp10.000 dikembalikan'));
+        $this->getJson("/api/reservations/{$reservation->code}")->assertJsonPath('data.can_cancel', true);
+        $this->postJson("/api/reservations/{$reservation->code}/cancel")
+            ->assertOk()
+            ->assertJsonPath('data.refund_amount', 10000);
 
         $reservation->refresh();
         $this->assertSame(Reservation::CANCELLED, $reservation->status);
         $this->assertSame(10000, $reservation->refund_amount);
         $this->assertNull($reservation->slot->reserved_until);
         $this->assertSame(Slot::AVAILABLE, $reservation->slot->status());
-        $this->get("/reservasi/{$reservation->code}")->assertSee('Dibatalkan · dikembalikan')->assertSee('Rp10.000');
+        $this->getJson("/api/reservations/{$reservation->code}")->assertJsonPath('data.status_label', 'Dibatalkan · dikembalikan');
 
         // Setelah batal, plat yang sama boleh memesan lagi.
         $this->service()->reserve(Slot::factory()->available()->create(), 'Rafa', 'B 1234 XYZ');
@@ -148,8 +140,10 @@ class ReservationRulesTest extends TestCase
         $reservation = $this->paid($mine);
         $expires = $reservation->expires_at;
 
-        $this->post("/reservasi/{$reservation->code}/lapor", ['type' => SlotReport::OCCUPIED, 'note' => 'Mobil putih B 9876 XY'])
-            ->assertSessionHas('status', fn ($m) => str_contains($m, 'P1-A017'));
+        $this->postJson("/api/reservations/{$reservation->code}/reports", ['type' => SlotReport::OCCUPIED, 'note' => 'Mobil putih B 9876 XY'])
+            ->assertCreated()
+            ->assertJsonPath('data.replacement_slot', 'P1-A017')
+            ->assertJsonPath('reservation.slot.code', 'P1-A017');
 
         $reservation->refresh();
         $this->assertSame($near->id, $reservation->slot_id);
@@ -202,7 +196,7 @@ class ReservationRulesTest extends TestCase
         $this->post("/admin/security/{$report->id}/selesai")->assertRedirect('/admin/security');
         $this->assertSame(SlotReport::DONE, $report->fresh()->status);
 
-        $this->get("/reservasi/{$reservation->code}")->assertSee('Selesai');
+        $this->getJson("/api/reservations/{$reservation->code}")->assertJsonPath('data.reports.0.status_label', 'Selesai');
     }
 
     public function test_each_role_only_sees_its_own_pages(): void

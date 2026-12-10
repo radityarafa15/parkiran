@@ -8,8 +8,12 @@ use App\Models\Reservation;
 use App\Models\Slot;
 use App\Models\SlotReport;
 use App\Services\ReservationService;
+use chillerlan\QRCode\Output\QROutputInterface;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class ReservationController extends Controller
 {
@@ -80,5 +84,23 @@ class ReservationController extends Controller
             'data' => $report->load('replacementSlot')->toApiArray(),
             'reservation' => $reservation->unsetRelation('reports')->toApiArray(),
         ], 201);
+    }
+
+    /**
+     * QR tiket sebagai SVG (aplikasi HP menggambar QR sendiri; ini untuk dicetak atau dibagikan).
+     */
+    public function qr(Reservation $reservation): Response
+    {
+        $svg = (new QRCode(new QROptions([
+            'outputType' => QROutputInterface::MARKUP_SVG,
+            'outputBase64' => false,
+            'svgAddXmlHeader' => false,
+            'addQuietzone' => true,
+        ])))->render($reservation->code);
+
+        return response($svg, 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Cache-Control' => 'private, max-age=86400',
+        ]);
     }
 }

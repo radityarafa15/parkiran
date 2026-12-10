@@ -93,4 +93,22 @@ class SlotReport extends Model
             'created_at' => $this->created_at->toIso8601String(),
         ];
     }
+
+    /**
+     * Data lengkap untuk security, termasuk plat dan nama pelapor.
+     */
+    public function toStaffArray(): array
+    {
+        return $this->toApiArray() + [
+            'slot' => $this->slot->code,
+            'floor' => $this->slot->floor->name,
+            'zone' => $this->slot->zone,
+            'reporter_plate' => $this->reservation->plate_number,
+            'reporter_name' => $this->reservation->name,
+            'reservation_code' => $this->reservation->code,
+            'handler' => $this->handler?->name,
+            'handled_at' => $this->handled_at?->toIso8601String(),
+            'resolved_at' => $this->resolved_at?->toIso8601String(),
+        ];
+    }
 }
